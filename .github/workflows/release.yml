@@ -37,6 +37,11 @@ jobs:
       release_created: ${{ steps.release.outputs.release_created }}
       tag_name: ${{ steps.release.outputs.tag_name }}
     steps:
+      # No test here: one would spend the account's token on a real runner. onevcs's
+      # actions/github-usage/test/action.test.mjs proves the recording at this release;
+      # the adopting change's report quotes one run of these entry points as this job.
+      - uses: nickderobertis/onevcs/actions/github-usage@v0.76.1
+
       - name: Run release-please
         id: release
         uses: googleapis/release-please-action@v4
