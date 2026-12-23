@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.0.1](https://github.com/nickderobertis/github-secrets/compare/v2.0.0...v2.0.1) (2026-12-23)
+
+
+### Bug Fixes
+
+* patch dependency advisories, install on Windows without unzip, and run the CLI benchmarks again ([#96](https://github.com/nickderobertis/github-secrets/issues/96)) ([5ac835d](https://github.com/nickderobertis/github-secrets/commit/5ac835df676a1cc420ee418635c76a49b4918597))
+
 ## [2.0.0](https://github.com/nickderobertis/github-secrets/compare/v1.0.5...v2.0.0) (2026-11-16)
 
 
