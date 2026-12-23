@@ -160,7 +160,6 @@ sha256_of() {
     fi
 }
 
-# Unpack an archive into a directory beside it.
 extract() {
     _archive="$1"
     _dest="$2"
@@ -173,7 +172,8 @@ extract() {
             if have unzip; then
                 unzip -q "$_archive" -d "$_dest"
             elif [ -x "$_wintar" ]; then
-                # Relative paths, because a native .exe cannot resolve POSIX ones.
+                # Relative, because a native .exe cannot resolve a POSIX path; main
+                # puts the archive in the parent of $_dest.
                 (cd "$_dest" && "$_wintar" -xf "../${_archive##*/}") \
                     || err "$_wintar could not extract ${_archive##*/}; install 'unzip' and re-run (or use 'cargo install $BIN --locked')"
             else
