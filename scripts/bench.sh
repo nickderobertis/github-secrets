@@ -122,8 +122,10 @@ note "» benchmarking $bin"
 # write targets before each run so `sync` always measures a full create-push
 # (and `check` the all-pending read), and removes any config `init` wrote so it
 # measures the create-from-empty path each time. The deny-free read commands are
-# unaffected by the resets.
+# unaffected by the resets. The shell is explicit because hyperfine 2 defaults to
+# none and refuses the redirecting commands.
 hyperfine \
+    --shell=default \
     --warmup "$warmup" "${runs_opt[@]}" \
     --prepare "rm -f '$proj/out.env' '$proj/.gh-secrets-state.json' '$initdir/gh-secrets.json'" \
     --export-json "$out/results.json" \
