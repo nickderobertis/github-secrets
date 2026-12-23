@@ -20,10 +20,12 @@ permissions:
 jobs:
   budget-results:
     runs-on: ubuntu-latest
+    # llmlint: ignore-block[least_privilege_grants] the task this job was built for fixes its permissions at exactly contents: read, actions: read, pull-requests: write for both the pull-request and the push collector, and .github/budget-results.mjs holds both to that set; onebudgetspec-github-action's collect-budget-results example grants the same.
     permissions:
       contents: read
       actions: read
       pull-requests: write
+    # llmlint: ignore-end[least_privilege_grants]
     concurrency:
       group: budget-report-${{ github.sha }}
       cancel-in-progress: false

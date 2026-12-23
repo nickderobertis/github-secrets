@@ -40,4 +40,6 @@ and are installed by `just setup-workflows`; nothing in the product uses them.
   commit so no later push cancels it. `budget-results.json` lists every
   budgets file and budget with its target, report and job (or `notMeasured`
   and why); `budget-results.mjs` holds it against the tree, run by
-  `tests/policy.test.mjs`. Add a budgets file → add its entry.
+  `tests/policy.test.mjs` (with planted cases). It reads files across the
+  tree but takes no edge on their projects, so a budgets file added elsewhere
+  is caught by the release PR's full sweep at the latest; add its entry then.

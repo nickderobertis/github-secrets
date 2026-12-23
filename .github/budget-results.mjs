@@ -24,9 +24,16 @@ export function load(root = repoRoot) {
   const files = execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { cwd: root, encoding: 'utf8' })
     .split('\0').filter(f => f && existsSync(join(root, f)));
   const read = f => readFileSync(join(root, f), 'utf8');
-  const budgetsFiles = Object.fromEntries(files.filter(f => basename(f) === 'budgets.yaml' && !f.split('/').some(s => NOT_PRODUCTION.has(s))).sort().map(f => [f, parse(read(f))]));
-  const projects = Object.fromEntries(files.filter(f => basename(f) === 'project.json').map(f => JSON.parse(read(f))).map(p => [p.name, p]));
-  return { list: JSON.parse(read('.github/budget-results.json')), budgetsFiles, projects, nx: JSON.parse(read('nx.json')), justfile: read('justfile'), workflows: loadWorkflows(join(root, '.github/workflows')) };
+  // Every file is proven to have the shape read below before it is used; anything else is refused by name.
+  const shaped = (f, value, ok, expected) => { if (!ok(value)) throw new Error(`${f}: expected ${expected}`); return value; };
+  const budgetsFiles = Object.fromEntries(files.filter(f => basename(f) === 'budgets.yaml' && !f.split('/').some(s => NOT_PRODUCTION.has(s))).sort()
+    .map(f => [f, shaped(f, parse(read(f)), v => object(v) && Array.isArray(v.budgets) && v.budgets.every(b => object(b) && typeof b.id === 'string' && b.id), 'a budgets mapping whose every budget has a string id')]));
+  const projects = Object.fromEntries(files.filter(f => basename(f) === 'project.json')
+    .map(f => shaped(f, JSON.parse(read(f)), v => object(v) && typeof v.name === 'string' && v.name && (v.targets === undefined || object(v.targets)), 'a project with a string name and a targets mapping'))
+    .map(p => [p.name, p]));
+  const list = shaped('.github/budget-results.json', JSON.parse(read('.github/budget-results.json')), v => object(v) && object(v.budgetsFiles) && Object.values(v.budgetsFiles).every(object), 'a budgetsFiles mapping of entries');
+  const nx = shaped('nx.json', JSON.parse(read('nx.json')), v => object(v) && (v.targetDefaults === undefined || object(v.targetDefaults)), 'an Nx configuration whose targetDefaults is a mapping');
+  return { list, budgetsFiles, projects, nx, justfile: read('justfile'), workflows: loadWorkflows(join(root, '.github/workflows')) };
 }
 
 function recipe(justfile, name) {

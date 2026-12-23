@@ -5,10 +5,8 @@
     "type:tooling"
   ],
   "implicitDependencies": [
-    "scripts",
-    "pool-maintenance"
+    "scripts"
   ],
-  "//implicitDependencies": "pool-maintenance: its budgets.yaml and budgets-host target are read by budget-results.mjs, so a change there re-runs the list check in policy.test.mjs.",
   "targets": {
     "test": {
       "executor": "nx:run-commands",
