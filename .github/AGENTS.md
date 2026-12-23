@@ -31,3 +31,13 @@ and are installed by `just setup-workflows`; nothing in the product uses them.
   and the onebudgetspec CLI, so thresholds live solely in `budgets.yaml`.
   `budgets` is a gate-wide target name: `just check` fans out over it with
   the others, so any project may register budgets under it.
+- Budget results: every measuring command saves its report with
+  `onebudgetspec check --save-results budget-reports/<project>.json` and its
+  job uploads `budget-reports/` as `budget-check-results-<job>` under
+  `if: always()` (Linux leg only for `check`). The collect-only
+  `budget-results` job gathers them — in `ci.yml` on pull requests, and alone
+  in `budget-results.yml` on master pushes, whose concurrency group is the
+  commit so no later push cancels it. `budget-results.json` lists every
+  budgets file and budget with its target, report and job (or `notMeasured`
+  and why); `budget-results.mjs` holds it against the tree, run by
+  `tests/policy.test.mjs`. Add a budgets file → add its entry.

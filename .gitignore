@@ -15,3 +15,5 @@ Cargo.lock.bak
 # Nx's Node toolchain (bun install) and its local cache/workspace data.
 /node_modules
 /.nx
+# Budget reports `onebudgetspec check --save-results` writes for CI to upload.
+/budget-reports

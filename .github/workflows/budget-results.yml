@@ -1,0 +1,41 @@
+# The budget-results collector for pushes to master, alone in its own workflow:
+# ci.yml cancels a push's run when the next push arrives, and the base history
+# would go with it. Each push's commit is its own concurrency group, at the
+# workflow and at the job, so no later push cancels or replaces it. It needs no
+# other job: a push takes the merged pull request's figures. Collect-only, so
+# it runs no budget command, fails on no budget, and is not a required check.
+name: budget-results
+
+on:
+  push:
+    branches: [master]
+
+concurrency:
+  group: budget-results-${{ github.sha }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  budget-results:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: write
+    concurrency:
+      group: budget-report-${{ github.sha }}
+      cancel-in-progress: false
+    steps:
+      # Full history: onevcs proves each saved base commit's ancestry from it.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Collect budget results
+        uses: nickderobertis/onebudgetspec-github-action@v0.5.0
+        with:
+          token: ${{ github.token }}
+          collect-only: true
+          saved-results-artifacts: budget-check-results-*
