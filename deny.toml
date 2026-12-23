@@ -12,7 +12,9 @@ all-features = true
 # and a reason it does not apply.
 unmaintained = "all"
 yanked = "deny"
-ignore = []
+ignore = [
+    { id = "RUSTSEC-2026-0620", reason = "curve25519-dalek 4.1.3 (only via crypto_box 0.9.1) compiles its AVX-512 backend only on a nightly rustc; rust-toolchain.toml pins stable, so the build gets the serial or AVX2 backend, and crypto_box's sealed box uses only the x-only Montgomery multiplication the advisory calls unaffected. Remove this when a stable crypto_box release depends on curve25519-dalek >= 5.1.0: move to that release and drop the ignore." },
+]
 
 [licenses]
 # An explicit allow-list: everything in today's graph, all permissive or
