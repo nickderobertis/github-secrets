@@ -233,6 +233,11 @@ test("the pool-maintenance budget running outside the release-PR tier is caught"
   expect(errors.join("\n")).toContain("step 'Pool maintenance budget' must be guarded by `if: steps.tier.outputs.tier == 'all'`");
 });
 
+test("the pool-maintenance budget's report upload outside the release-PR tier is caught", () => {
+  const errors = mutated("ci.yml", "        if: ${{ always() && steps.tier.outputs.tier == 'all' }}\n", "        if: ${{ always() }}\n");
+  expect(errors.join("\n")).toContain("step 'Upload budget reports' must be guarded by `if: steps.tier.outputs.tier == 'all'`");
+});
+
 test("the pool-maintenance budget job no longer running the budget is caught", () => {
   const errors = mutated("ci.yml", "        run: just pool-maintenance-budget\n", "        run: echo skipped\n");
   expect(errors.join("\n")).toContain("must run `just pool-maintenance-budget` after choosing the tier");

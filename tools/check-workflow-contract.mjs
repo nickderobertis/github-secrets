@@ -364,7 +364,9 @@ export function checkContract(root) {
     if (tierAt < 0) errors.push(`ci.yml:pool-maintenance-budget must choose the tier with a step \`id: tier\`, \`run: ${TIER_RUN}\`.`);
     else {
       for (const st of steps.slice(tierAt + 1)) {
-        if (st.if !== RELEASE_TIER) errors.push(`ci.yml:pool-maintenance-budget step '${st.name ?? st.uses ?? st.run}' must be guarded by \`if: ${RELEASE_TIER}\`.`);
+        // Its report upload also runs after a failed budget, still on the release tier alone.
+        const upload = String(st.uses ?? "").startsWith("actions/upload-artifact@") && st.if === `\${{ always() && ${RELEASE_TIER} }}`;
+        if (st.if !== RELEASE_TIER && !upload) errors.push(`ci.yml:pool-maintenance-budget step '${st.name ?? st.uses ?? st.run}' must be guarded by \`if: ${RELEASE_TIER}\`.`);
       }
       if (!steps.slice(tierAt + 1).some((st) => RUNS_POOL_BUDGET.test(String(st.run ?? "")))) {
         errors.push("ci.yml:pool-maintenance-budget must run `just pool-maintenance-budget` after choosing the tier.");

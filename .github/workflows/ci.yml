@@ -149,6 +149,17 @@ jobs:
             just check all
           fi
 
+      # The budget reports this leg's checks saved (`--save-results`, whatever
+      # the verdict), uploaded after a failure too for budget-results. Linux
+      # alone uploads: a budget's history comes from one system.
+      - name: Upload budget reports
+        if: ${{ always() && matrix.os == 'ubuntu-latest' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: budget-check-results-check
+          path: budget-reports/
+          if-no-files-found: ignore
+
   build:
     needs: [check, check-macos]
     # Explicit, not the implicit success(): that also requires every transitive
@@ -329,6 +340,61 @@ jobs:
       - name: Pool maintenance budget
         if: steps.tier.outputs.tier == 'all'
         run: just pool-maintenance-budget
+
+      # Its saved report, uploaded after a failure too for budget-results.
+      - name: Upload budget reports
+        if: ${{ always() && steps.tier.outputs.tier == 'all' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: budget-check-results-pool-maintenance-budget
+          path: budget-reports/
+          if-no-files-found: ignore
+
+  # Collects the reports the measuring jobs above uploaded, whatever they ended
+  # as, into the standard budget-results artifact and one standing PR comment.
+  # Collect-only: it runs no budget command and fails on no budget, so it is
+  # not a required check and nothing needs it. A push to master collects in
+  # budget-results.yml instead, where no later push cancels it.
+  # .github/budget-results.json lists every budget and where it is measured.
+  budget-results:
+    needs: [check, pool-maintenance-budget]
+    if: ${{ always() && github.event_name == 'pull_request' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: write
+    # One comment writer per pull request.
+    concurrency:
+      group: budget-report-${{ github.event.pull_request.number }}
+      cancel-in-progress: false
+    steps:
+      # Full history: onevcs proves each saved base commit's ancestry from it.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Read tool pins (.tool-versions)
+        id: pins
+        run: |
+          just="$(awk '$1 == "just" { print $2 }' .tool-versions)"
+          if [[ ! "$just" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error file=.tool-versions::expected exactly one 'just X.Y.Z' line in .tool-versions, found '${just}'; restore the just pin." >&2
+            exit 1
+          fi
+          echo "just=$just" >> "$GITHUB_OUTPUT"
+
+      - name: Install just (pinned)
+        uses: taiki-e/install-action@v2
+        with:
+          tool: just@${{ steps.pins.outputs.just }}
+
+      - name: Collect budget results
+        uses: nickderobertis/onebudgetspec-github-action@v0.5.0
+        with:
+          token: ${{ github.token }}
+          collect-only: true
+          saved-results-artifacts: budget-check-results-*
 
   # Supply chain: cargo-deny (advisories, licenses, bans, sources) and
   # cargo-machete (unused dependencies). Platform-independent, so Linux only.

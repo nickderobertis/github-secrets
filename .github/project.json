@@ -30,7 +30,7 @@
       ],
       "cache": false,
       "options": {
-        "command": "node .github/node_modules/@onebudgetspec/cli/bin/onebudgetspec.js check .github/budgets.yaml"
+        "command": "node .github/node_modules/@onebudgetspec/cli/bin/onebudgetspec.js check .github/budgets.yaml --save-results budget-reports/github-workflows.json"
       },
       "//ignore-end": "llmlint: ignore-end[new_projects_keep_the_graph_uniform]"
     }

@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { releaseBranchPrefix } from '../macos-policy.mjs';
 import { root } from '../workflow-graph.mjs';
 import { history, payload, classify } from './helpers.mjs';
+import { load, problems } from '../budget-results.mjs';
 test('classifier drives real git diffs, fails closed, and ignores author/title authority', () => {
   const h = history();
   try {
@@ -189,4 +190,46 @@ test('changelog-only and valid prerelease/build-metadata release diffs are relea
    assert.equal(classify(h, payload(h, 'version')).isReleaseOnly, true, v);
   }
  } finally { h.cleanup(); }
+});
+
+test('every budgets file and budget is listed with the command, report and upload that save it, and budget-results collects them all', () => {
+ const real = load();
+ assert.deepEqual(problems(real), []);
+ const ci = 'ci.yml', push = 'budget-results.yml';
+ const step = (wf, job, name) => wf.jobs[job].steps.find(s => s.name === name);
+ const planted = [
+  ['a budgets file missing from the list', r => { r.budgetsFiles['src/budgets.yaml'] = { budgets: [{ id: 'new' }] }; }, /budgets file src\/budgets.yaml is not in/],
+  ['a budget missing from the list', r => { r.budgetsFiles['.github/budgets.yaml'].budgets.push({ id: 'github-secrets-new' }); }, /budget github-secrets-new is not in the list/],
+  ['a listed file that is gone', r => { delete r.budgetsFiles['pool-maintenance/budgets.yaml']; }, /lists pool-maintenance\/budgets.yaml, which is not a budgets file/],
+  ['an unmeasured file with no reason', r => { r.list.budgetsFiles['.github/budgets.yaml'] = { budgets: r.list.budgetsFiles['.github/budgets.yaml'].budgets, notMeasured: '' }; }, /notMeasured must say why/],
+  ['a command that no longer saves its report', r => { const t = r.projects['pool-maintenance'].targets['budgets-host'].options; t.command = t.command.replace(/ --save-results \S+/, ''); }, /budgets-host no longer runs .*--save-results/],
+  ['a cached target whose outputs miss its report', r => { r.projects['github-workflows'].targets.budgets.cache = true; }, /Nx caches github-workflows:budgets but its outputs do not name/],
+  ['a cached target that names its report', r => { r.projects['github-workflows'].targets.budgets.cache = true; r.projects['github-workflows'].targets.budgets.outputs = ['{workspaceRoot}/budget-reports/github-workflows.json']; }, null],
+  ['a recipe that no longer runs the target', r => { r.justfile = r.justfile.replace('bash scripts/nx run pool-maintenance:budgets-host', 'true'); }, /`just pool-maintenance-budget` does not run pool-maintenance:budgets-host/],
+  ['a job that no longer runs the command', r => { step(r.workflows[ci], 'pool-maintenance-budget', 'Pool maintenance budget').run = 'true'; }, /has no step running `just pool-maintenance-budget`/],
+  ['a missing upload', r => { const j = r.workflows[ci].jobs.check; j.steps = j.steps.filter(s => s.name !== 'Upload budget reports'); }, /ci.yml:check does not upload budget-reports\/github-workflows.json as budget-check-results-check/],
+  ['an upload skipped after a failure', r => { delete step(r.workflows[ci], 'pool-maintenance-budget', 'Upload budget reports').if; }, /budget-check-results-pool-maintenance-budget upload is skipped after a failure/],
+  ['an upload only after a failure', r => { step(r.workflows[ci], 'check', 'Upload budget reports').if = "${{ failure() && matrix.os == 'ubuntu-latest' }}"; }, /budget-check-results-check upload is skipped after a success/],
+  ['an upload from every system', r => { step(r.workflows[ci], 'check', 'Upload budget reports').if = '${{ always() }}'; }, /upload also runs on \{"os":"windows-latest"\}/],
+  ['an upload condition the model cannot resolve', r => { step(r.workflows[ci], 'check', 'Upload budget reports').if = "${{ always() && steps.tier.outputs.tier == 'all' }}"; }, /if: cannot be resolved/],
+  ['a collector that waits only on success', r => { r.workflows[ci].jobs['budget-results'].if = "${{ github.event_name == 'pull_request' }}"; }, /skipped on pull_request when a job it needs fails/],
+  ['a collector that does not need a measuring job', r => { r.workflows[ci].jobs['budget-results'].needs = ['check']; }, /does not need pool-maintenance-budget/],
+  ['a collector with a wider permission', r => { r.workflows[ci].jobs['budget-results'].permissions.contents = 'write'; }, /must hold exactly the permissions/],
+  ['a collector that measures', r => { step(r.workflows[ci], 'budget-results', 'Collect budget results').with['collect-only'] = false; }, /ci.yml:budget-results is not collect-only/],
+  ['a collector that runs a budget command', r => { r.workflows[push].jobs['budget-results'].steps.push({ run: 'just pool-maintenance-budget' }); }, /runs a budget command/],
+  ['a collector that misses an upload', r => { step(r.workflows[ci], 'budget-results', 'Collect budget results').with['saved-results-artifacts'] = 'budget-check-results-check'; }, /does not read the upload budget-check-results-pool-maintenance-budget/],
+  ['a required check waiting on the collector', r => { r.workflows[ci].jobs.build.needs.push('budget-results'); }, /ci.yml:build needs budget-results/],
+  ['pushes sharing a workflow concurrency group', r => { r.workflows[push].concurrency.group = 'budget-results-${{ github.ref }}'; }, /two pushes share the workflow concurrency group/],
+  ['pushes sharing a job concurrency group', r => { r.workflows[push].jobs['budget-results'].concurrency = 'budget-report'; }, /two pushes share the job concurrency group/],
+  ['a push group that cancels', r => { r.workflows[push].concurrency['cancel-in-progress'] = true; }, /workflow concurrency group cancels in progress/],
+  ['a push collector that needs another job', r => { r.workflows[push].jobs.other = { 'runs-on': 'ubuntu-latest', steps: [] }; r.workflows[push].jobs['budget-results'].needs = ['other']; }, /needs other on push/],
+  ['no push collector at all', r => { delete r.workflows[push]; }, /no workflow runs budget-results on every push to master/],
+  ['a push collector inside the cancelling ci.yml', r => { delete r.workflows[push]; r.workflows[ci].jobs['budget-results'].if = '${{ always() }}'; }, /ci.yml: two pushes share the workflow concurrency group/],
+ ];
+ for (const [name, plant, expected] of planted) {
+  const repo = structuredClone(real); plant(repo);
+  const found = problems(repo);
+  if (expected === null) assert.deepEqual(found, [], name);
+  else assert.ok(found.some(p => expected.test(p)), `${name}: ${JSON.stringify(found)}`);
+ }
 });

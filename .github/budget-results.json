@@ -1,0 +1,25 @@
+{
+  "//": "Every budgets file in this repository and every budget it holds, with how CI saves its result for the budget-results job: the Nx target that checks it with --save-results, the report it saves, the CI job that runs it and uploads that report as budget-check-results-<job> (stepOutputs: the step outputs of a run that measures it, for the upload's if:); or, under notMeasured, why this CI does not measure it. budget-results.mjs compares this list with the budgets files, workflows, Nx targets and justfile, and .github/tests/policy.test.mjs runs it.",
+  "budgetsFiles": {
+    ".github/budgets.yaml": {
+      "budgets": ["github-secrets-macos-jobs-per-run", "github-secrets-macos-runs-per-change"],
+      "target": "github-workflows:budgets",
+      "report": "budget-reports/github-workflows.json",
+      "workflow": "ci.yml",
+      "job": "check",
+      "run": "just check",
+      "matrix": { "os": "ubuntu-latest" },
+      "when": "every run whose gate tier reaches the github-workflows project; the Linux leg uploads"
+    },
+    "pool-maintenance/budgets.yaml": {
+      "budgets": ["github-secrets-pool-maintenance-seconds"],
+      "target": "pool-maintenance:budgets-host",
+      "report": "budget-reports/pool-maintenance.json",
+      "workflow": "ci.yml",
+      "job": "pool-maintenance-budget",
+      "run": "just pool-maintenance-budget",
+      "stepOutputs": { "tier": { "tier": "all" } },
+      "when": "the release pull request only (its full-tier run); every other run lists it as not measured"
+    }
+  }
+}
