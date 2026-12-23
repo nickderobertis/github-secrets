@@ -160,14 +160,25 @@ sha256_of() {
     fi
 }
 
+# Unpack an archive into a directory beside it.
 extract() {
     _archive="$1"
     _dest="$2"
     case "$_archive" in
         *.tar.gz) tar -xzf "$_archive" -C "$_dest" ;;
         *.zip)
-            have unzip || err "need 'unzip' to extract $_archive"
-            unzip -q "$_archive" -d "$_dest" ;;
+            # Git Bash has no unzip, and its own GNU tar cannot read a zip; the
+            # bsdtar Windows ships can, so name it by its full path.
+            _wintar="${SYSTEMROOT:-C:/Windows}/System32/tar.exe"
+            if have unzip; then
+                unzip -q "$_archive" -d "$_dest"
+            elif [ -x "$_wintar" ]; then
+                # Relative paths, because a native .exe cannot resolve POSIX ones.
+                (cd "$_dest" && "$_wintar" -xf "../${_archive##*/}") \
+                    || err "$_wintar could not extract ${_archive##*/}; install 'unzip' and re-run (or use 'cargo install $BIN --locked')"
+            else
+                err "need 'unzip' to extract ${_archive##*/} ($_wintar, which Windows 10 1803+ ships, was not found); install 'unzip' and re-run (or use 'cargo install $BIN --locked')"
+            fi ;;
         *) err "unknown archive type: $_archive" ;;
     esac
 }

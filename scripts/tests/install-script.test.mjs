@@ -4,7 +4,7 @@
 // packaged the way release.yml packages them (tar.gz under a leading
 // gh-secrets-<tag>-<target>/ directory, `.sha256` appended to the archive name).
 import { afterEach, expect, test } from "bun:test";
-import { chmodSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { REPO, ok, run, scratch } from "./helpers.mjs";
 
@@ -145,4 +145,78 @@ test.skipIf(isWindows)("Intel macOS is refused as no longer supported and instal
   expect(res.code).not.toBe(0);
   expect(res.stderr).toContain("Intel macOS is no longer supported");
   expect(existsSync(join(r.to, "gh-secrets"))).toBe(false);
+});
+
+// The commands install.sh may call, minus unzip: what Git Bash provides.
+const GIT_BASH_TOOLS = ["awk", "cat", "chmod", "cp", "find", "grep", "head", "install", "mkdir", "mktemp", "rm", "sed", "sha256sum", "shasum", "tar"];
+
+/**
+ * A Windows release zip and a Git Bash-like environment to install it in. The
+ * stand-in for Windows' own tar.exe logs its arguments, then unpacks with the
+ * host's unzip; `unzip` and `tarExe` say which extractors the machine has.
+ */
+function windowsMachine({ unzip = false, tarExe = "working" } = {}) {
+  const s = scratch();
+  cleanups.push(s.cleanup);
+  const script = (path, body) => {
+    writeFileSync(path, `#!/bin/sh\n${body}\n`);
+    chmodSync(path, 0o755);
+  };
+  const dist = `gh-secrets-${TAG}-x86_64-pc-windows-msvc`;
+  mkdirSync(join(s.dir, dist));
+  script(join(s.dir, dist, "gh-secrets.exe"), `echo "gh-secrets ${TAG.slice(1)}"`);
+  ok("zip", ["-qr", `${dist}.zip`, dist], { cwd: s.dir });
+  const sum = new Bun.CryptoHasher("sha256").update(readFileSync(join(s.dir, `${dist}.zip`))).digest("hex");
+  writeFileSync(join(s.dir, `${dist}.zip.sha256`), `${sum}  ${dist}.zip\n`);
+
+  const bin = join(s.dir, "bin");
+  mkdirSync(bin);
+  for (const tool of [...GIT_BASH_TOOLS, ...(unzip ? ["unzip"] : [])]) {
+    const path = Bun.which(tool);
+    if (path) symlinkSync(path, join(bin, tool));
+  }
+  script(join(bin, "uname"), 'case "$1" in -s) echo MINGW64_NT-10.0-26100 ;; -m) echo x86_64 ;; esac');
+
+  const system32 = join(s.dir, "Windows", "System32");
+  const tarLog = join(s.dir, "tar.log");
+  mkdirSync(system32, { recursive: true });
+  if (tarExe !== "absent") {
+    const unpack = tarExe === "working" ? `exec "${Bun.which("unzip")}" -q "$2"` : "exit 1";
+    script(join(system32, "tar.exe"), `echo "$*" >> "${tarLog}"\n${unpack}`);
+  }
+
+  const to = join(s.dir, "installed");
+  const res = run(Bun.which("sh"), [join(REPO, "scripts/install.sh"), "--version", TAG, "--from-dir", s.dir, "--to", to], {
+    env: { HOME: s.dir, PATH: bin, SYSTEMROOT: join(s.dir, "Windows") },
+  });
+  return { res, dist, to, exe: join(to, "gh-secrets.exe"), tarLog };
+}
+
+test.skipIf(isWindows)("without unzip, the Windows zip is installed through Windows' own tar.exe", () => {
+  const { res, dist, exe, tarLog } = windowsMachine();
+  expect(res.stderr).toContain(`installed gh-secrets ${TAG} to ${exe}`);
+  expect(res.code).toBe(0);
+  expect(ok(exe, [])).toBe("gh-secrets 9.9.9");
+  expect(readFileSync(tarLog, "utf8")).toBe(`-xf ../${dist}.zip\n`);
+});
+
+test.skipIf(isWindows)("unzip is used where it exists, even beside tar.exe", () => {
+  const { res, exe, tarLog } = windowsMachine({ unzip: true });
+  expect(res.code).toBe(0);
+  expect(ok(exe, [])).toBe("gh-secrets 9.9.9");
+  expect(existsSync(tarLog)).toBe(false);
+});
+
+test.skipIf(isWindows)("with neither unzip nor tar.exe, nothing is installed and the error names unzip", () => {
+  const { res, to } = windowsMachine({ tarExe: "absent" });
+  expect(res.code).toBe(1);
+  expect(res.stderr).toContain("install 'unzip' and re-run");
+  expect(existsSync(to)).toBe(false);
+});
+
+test.skipIf(isWindows)("a tar.exe that cannot extract the zip fails with a next step and installs nothing", () => {
+  const { res, dist, to } = windowsMachine({ tarExe: "failing" });
+  expect(res.code).toBe(1);
+  expect(res.stderr).toContain(`could not extract ${dist}.zip; install 'unzip' and re-run`);
+  expect(existsSync(to)).toBe(false);
 });
