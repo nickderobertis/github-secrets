@@ -141,14 +141,27 @@ fn github_error_message(status: StatusCode, op: &str, body: &str) -> String {
 mod tests {
     use super::*;
 
+    /// A synthetic recipient key pair, standing in for a repository's key.
+    fn recipient() -> (crypto_box::SecretKey, String) {
+        let sk = crypto_box::SecretKey::generate(&mut crypto_box::aead::OsRng);
+        let pk_b64 = B64.encode(sk.public_key().as_bytes());
+        (sk, pk_b64)
+    }
+
     #[test]
-    fn seal_with_a_real_pubkey_roundtrips_lengthwise() {
-        // 32-byte public key encoded in base64.
-        let key = [7u8; 32];
-        let b64 = B64.encode(key);
-        let ct = seal(&b64, "hello").unwrap();
-        let raw = B64.decode(ct).unwrap();
-        // Sealed box overhead: ephemeral pubkey (32) + MAC (16) on top of msg.
-        assert_eq!(raw.len(), 32 + 16 + "hello".len());
+    fn sealed_payload_opens_with_the_recipients_secret_key_only() {
+        let (sk, pk_b64) = recipient();
+        let (other_sk, _) = recipient();
+        for plaintext in ["", "hello", "line one\nline two\r\n\tline three\n"] {
+            let raw = B64
+                .decode(seal(&pk_b64, plaintext).unwrap())
+                .expect("seal returns base64");
+            let opened = sk.unseal(&raw).expect("recipient opens the sealed box");
+            assert_eq!(opened, plaintext.as_bytes());
+            assert!(
+                other_sk.unseal(&raw).is_err(),
+                "another recipient's key must not open the sealed box"
+            );
+        }
     }
 }
