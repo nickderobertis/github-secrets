@@ -109,6 +109,7 @@ function groups(concurrency, ctx) {
 function collector(repo, entries, out) {
   const all = Object.values(entries).filter(e => object(e) && e.notMeasured === undefined && typeof e.job === 'string' && typeof e.run === 'string');
   const seen = { pull_request: false, push: false };
+  const refs = new Map();
   for (const [file, wf] of Object.entries(repo.workflows)) {
     for (const [id, job] of Object.entries(wf.jobs)) if ([job.needs ?? []].flat().includes(COLLECTOR)) out.push(`${file}:${id} needs ${COLLECTOR}; nothing may wait for the collect-only job`);
     const job = wf.jobs[COLLECTOR];
@@ -120,6 +121,7 @@ function collector(repo, entries, out) {
     const action = steps.find(s => String(s.uses ?? '').startsWith(ACTION));
     if (!action) out.push(`${file}:${COLLECTOR} does not run ${ACTION}`);
     else {
+      refs.set(file, action.uses.slice(ACTION.length));
       if (![true, 'true'].includes(action.with?.['collect-only'])) out.push(`${file}:${COLLECTOR} is not collect-only`);
       const pattern = String(action.with?.['saved-results-artifacts'] ?? '');
       const reads = new RegExp(`^(${pattern.split(/[\n,]/).map(p => p.trim()).filter(Boolean).map(p => escape(p).replaceAll('\\*', '.*')).join('|') || '(?!)'})$`);
@@ -153,6 +155,7 @@ function collector(repo, entries, out) {
       }
     }
   }
+  if (new Set(refs.values()).size > 1) out.push(`the ${COLLECTOR} jobs name different refs of ${ACTION.slice(0, -1)} (${[...refs].map(([f, ref]) => `${f}: ${ref}`).join(', ')}); name the same one in each`);
   if (!seen.pull_request) out.push(`no workflow runs ${COLLECTOR} on every pull request`);
   if (!seen.push) out.push(`no workflow runs ${COLLECTOR} on every push to ${BASE}`);
 }

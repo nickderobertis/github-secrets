@@ -218,6 +218,7 @@ test('every budgets file and budget is listed with the command, report and uploa
   ['a collector that measures', r => { step(r.workflows[ci], 'budget-results', 'Collect budget results').with['collect-only'] = false; }, /ci.yml:budget-results is not collect-only/],
   ['a collector that runs a budget command', r => { r.workflows[push].jobs['budget-results'].steps.push({ run: 'just pool-maintenance-budget' }); }, /runs a budget command/],
   ['a collector that misses an upload', r => { step(r.workflows[ci], 'budget-results', 'Collect budget results').with['saved-results-artifacts'] = 'budget-check-results-check'; }, /does not read the upload budget-check-results-pool-maintenance-budget/],
+  ['collectors naming different refs of the action', r => { step(r.workflows[push], 'budget-results', 'Collect budget results').uses = 'nickderobertis/onebudgetspec-github-action@v0.5.0'; }, /name different refs of nickderobertis\/onebudgetspec-github-action \(.*budget-results\.yml: v0\.5\.0/],
   ['a required check waiting on the collector', r => { r.workflows[ci].jobs.build.needs.push('budget-results'); }, /ci.yml:build needs budget-results/],
   ['pushes sharing a workflow concurrency group', r => { r.workflows[push].concurrency.group = 'budget-results-${{ github.ref }}'; }, /two pushes share the workflow concurrency group/],
   ['pushes sharing a job concurrency group', r => { r.workflows[push].jobs['budget-results'].concurrency = 'budget-report'; }, /two pushes share the job concurrency group/],
